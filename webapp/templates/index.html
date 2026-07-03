@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoDock Vina — Dokowanie molekularne</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<script src="https://3Dmol.org/build/3Dmol-min.js"></script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>🧬 AutoDock Vina</h1>
+    <p class="subtitle">Prosty interfejs do dokowania molekularnego</p>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h2><span class="step">1</span> Receptor</h2>
+      <p class="hint">Wgraj plik receptora w formacie <code>.pdb</code> lub <code>.pdbqt</code>. Pliki <code>.pdb</code> są automatycznie czyszczone i protonowane.</p>
+      <input type="file" id="receptorFile" accept=".pdb,.pdbqt">
+      <button id="btnUploadReceptor">Wgraj i przygotuj</button>
+
+      <details class="opts">
+        <summary>Opcje przygotowania (.pdb)</summary>
+        <label class="chk"><input type="checkbox" id="optRemoveWaters" checked> Usuń cząsteczki wody</label>
+        <label class="chk"><input type="checkbox" id="optKeepHetatms"> Zachowaj ligandy/HETATM (jony metali zawsze zachowane)</label>
+        <div class="opts-row">
+          <label>pH protonacji <input type="number" id="optPh" value="7.4" step="0.1" min="0" max="14"></label>
+          <label>Łańcuchy (opcj., np. A,B) <input type="text" id="optChains" placeholder="wszystkie"></label>
+        </div>
+      </details>
+
+      <div class="status" id="receptorStatus"></div>
+      <div id="receptorReport" class="report hidden"></div>
+    </section>
+
+    <section class="panel">
+      <h2><span class="step">2</span> Ligand</h2>
+      <p class="hint">Wgraj plik liganda (<code>.sdf</code>, <code>.mol</code>, <code>.mol2</code>, <code>.pdb</code>, <code>.pdbqt</code>) lub podaj SMILES.</p>
+      <input type="file" id="ligandFile" accept=".sdf,.mol,.mol2,.pdb,.pdbqt">
+      <button id="btnUploadLigand">Wgraj ligand</button>
+      <div class="or-divider">lub</div>
+      <div class="row">
+        <input type="text" id="smilesInput" placeholder="np. CCO (etanol)">
+        <button id="btnSmiles">Generuj z SMILES</button>
+      </div>
+      <div class="status" id="ligandStatus"></div>
+    </section>
+
+    <section class="panel">
+      <h2><span class="step">3</span> Siatka dokowania (grid box)</h2>
+      <p class="hint">Domyślnie obejmuje całe białko. Wykryj kieszenie, by zawęzić dokowanie do konkretnego miejsca wiązania.</p>
+      <button id="btnDetectPockets">🔍 Wykryj kieszenie</button>
+      <div class="status" id="pocketStatus"></div>
+      <div id="pocketList" class="pockets hidden"></div>
+      <div class="grid">
+        <label>Center X <input type="number" step="any" id="center_x"></label>
+        <label>Center Y <input type="number" step="any" id="center_y"></label>
+        <label>Center Z <input type="number" step="any" id="center_z"></label>
+        <label>Size X <input type="number" step="any" id="size_x"></label>
+        <label>Size Y <input type="number" step="any" id="size_y"></label>
+        <label>Size Z <input type="number" step="any" id="size_z"></label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2><span class="step">4</span> Parametry dokowania</h2>
+      <div class="grid">
+        <label>Exhaustiveness
+          <input type="number" id="exhaustiveness" value="8" min="1" max="64">
+        </label>
+        <label>Liczba pozycji (num_modes)
+          <input type="number" id="num_modes" value="9" min="1" max="20">
+        </label>
+        <label>Zakres energii (kcal/mol)
+          <input type="number" id="energy_range" value="3" min="1" max="10">
+        </label>
+      </div>
+      <button id="btnDock" class="primary">▶ Uruchom dokowanie</button>
+      <div class="status" id="dockStatus"></div>
+      <pre id="dockLog" class="log hidden"></pre>
+    </section>
+
+    <section class="panel">
+      <h2><span class="step">4b</span> Przesiew biblioteki (batch screening)</h2>
+      <p class="hint">Źródło związków: wgraj plik lub pobierz z bazy ChEMBL. Każdy związek zostanie zadokowany do ustawionej powyżej siatki, a wyniki wyrankowane.</p>
+
+      <div class="src-tabs">
+        <button class="src-tab active" data-src="file">Plik</button>
+        <button class="src-tab" data-src="chembl">ChEMBL (leki zatwierdzone)</button>
+      </div>
+
+      <div id="srcFile" class="src-pane">
+        <p class="hint"><code>.smi</code>/<code>.txt</code> (SMILES + opcjonalnie nazwa na linię) lub <code>.sdf</code>.</p>
+        <input type="file" id="libraryFile" accept=".smi,.smiles,.txt,.sdf">
+        <button id="btnUploadLibrary">Wgraj bibliotekę</button>
+      </div>
+
+      <div id="srcChembl" class="src-pane hidden">
+        <p class="hint">Pobiera zatwierdzone leki (repurposing — wszystkie kupowalne, gotowe do walidacji w labie).</p>
+        <div class="opts-row">
+          <label>Liczba związków <input type="number" id="chemblLimit" value="100" min="1" max="1000" style="width:90px"></label>
+          <label>Max masa (Da) <input type="number" id="chemblMw" value="600" min="100" max="2000" style="width:90px"></label>
+          <label>Filtr nazwy (opcj.) <input type="text" id="chemblName" placeholder="np. nib (kinazy)" style="width:140px"></label>
+        </div>
+        <button id="btnFetchChembl">Pobierz z ChEMBL</button>
+      </div>
+
+      <div class="status" id="libraryStatus"></div>
+      <div class="row">
+        <label class="inline">Exhaustiveness (przesiew, niższy = szybciej)
+          <input type="number" id="screenExhaust" value="4" min="1" max="32" style="width:80px">
+        </label>
+      </div>
+      <button id="btnScreen" class="primary">▶ Uruchom przesiew</button>
+      <button id="btnScreenCancel" class="hidden">Przerwij</button>
+      <div class="status" id="screenStatus"></div>
+      <div id="screenProgress" class="progress hidden"><div id="screenBar"></div></div>
+      <div id="screenResults" class="hidden">
+        <button id="btnNovelty">🔬 Sprawdź nowość (PubMed × GDF11)</button>
+        <div class="status" id="noveltyStatus"></div>
+        <table id="screenTable">
+          <thead>
+            <tr><th>#</th><th>Nazwa</th><th>Affinity</th><th>H-b</th><th>sól</th><th>π</th><th>hydrof.</th><th>Nowość</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+
+        <div class="redock-box">
+          <h3>Re-docking top-hitów (potwierdzenie)</h3>
+          <p class="hint">Dokuje ponownie najlepsze trafienia z wyższym exhaustiveness i kilkoma ziarnami — stabilny wynik = wiarygodny, zmienny = ostrożnie.</p>
+          <div class="opts-row">
+            <label>Top-N <input type="number" id="redockTopN" value="5" min="1" max="25" style="width:70px"></label>
+            <label>Exhaustiveness <input type="number" id="redockExhaust" value="16" min="1" max="64" style="width:80px"></label>
+            <label>Liczba ziaren <input type="number" id="redockSeeds" value="3" min="1" max="10" style="width:70px"></label>
+          </div>
+          <button id="btnRedock">▶ Re-dock top-hitów</button>
+          <div class="status" id="redockStatus"></div>
+          <div id="redockResults" class="hidden">
+            <table id="redockTable">
+              <thead>
+                <tr><th>Nazwa</th><th>Przesiew</th><th>Średnia ± SD</th><th>Min</th><th>Ocena</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2><span class="step">5</span> Wyniki</h2>
+      <div id="resultsArea" class="hidden">
+        <table id="resultsTable">
+          <thead>
+            <tr><th>Pozycja</th><th>Powinowactwo (kcal/mol)</th><th>RMSD l.b.</th><th>RMSD u.b.</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <div class="viewer-wrap">
+          <div id="viewer"></div>
+          <p class="hint legend">
+            <span class="legend-item"><span class="dot dot-yellow"></span> kieszeń wiążąca</span>
+            <span class="legend-item"><span class="dot dot-cyan"></span> wiązania wodorowe</span>
+            <span class="legend-item"><span class="dot dot-magenta"></span> π–π stacking</span>
+            <span class="legend-item"><span class="dot dot-orange"></span> mostki solne</span>
+            <span class="legend-item"><span class="dot dot-grey"></span> kontakty hydrofobowe</span>
+          </p>
+          <div id="interactionsList" class="interactions"></div>
+          <a id="downloadLink" class="download-btn hidden" download="docking_result.pdbqt">⬇ Pobierz wynik (PDBQT)</a>
+        </div>
+      </div>
+      <div id="resultsEmpty" class="hint">Wyniki pojawią się tutaj po zakończeniu dokowania.</div>
+    </section>
+  </main>
+</div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

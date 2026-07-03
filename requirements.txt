@@ -1,0 +1,6 @@
+flask
+numpy
+scipy
+rdkit
+meeko
+openbabel-wheel

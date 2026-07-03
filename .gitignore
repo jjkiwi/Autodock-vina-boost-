@@ -1,0 +1,15 @@
+# Generated per-run job data (receptors, poses, libraries, screening outputs)
+webapp/jobs/
+
+# Bundled AutoDock Vina source tree — large and not needed to run the app
+AutoDock-Vina-1.2.7/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Logs / temp
+*.log
+webapp/server.log
+scratchpad/
